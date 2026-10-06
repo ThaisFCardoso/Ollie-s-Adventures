@@ -21,20 +21,42 @@ class HandDetector:
 
         if self.has_cv:
             try:
-                self.cap = cv2.VideoCapture(0)
-                if self.cap.isOpened():
-                    self.hands = mp.solutions.hands.Hands(static_image_mode=False,
-                                                            max_num_hands=1,
-                                                            min_detection_confidence=0.5,
-                                                            min_tracking_confidence=0.5)
+                # Tenta abrir câmera no índice 0 com backend padrão ou DirectShow no Windows
+                backends = [cv2.CAP_ANY]
+                if hasattr(cv2, "CAP_DSHOW"):
+                    backends.append(cv2.CAP_DSHOW)
+
+                for idx in [0, 1]:
+                    for backend in backends:
+                        self.cap = cv2.VideoCapture(idx, backend) if backend != cv2.CAP_ANY else cv2.VideoCapture(idx)
+                        if self.cap.isOpened():
+                            # Testa leitura de 1 frame
+                            ret, _ = self.cap.read()
+                            if ret:
+                                break
+                            self.cap.release()
+                            self.cap = None
+                        else:
+                            self.cap.release()
+                            self.cap = None
+                    if self.cap and self.cap.isOpened():
+                        break
+
+                if self.cap and self.cap.isOpened():
+                    self.hands = mp.solutions.hands.Hands(
+                        static_image_mode=False,
+                        max_num_hands=1,
+                        min_detection_confidence=0.5,
+                        min_tracking_confidence=0.5
+                    )
                     self.mode = "mediapipe"
+                    print("[HandDetector] Câmera conectada com sucesso! Controle por gestos da mão ativado.")
                 else:
-                    self.cap.release()
-                    self.cap = None
-                    # Não raise Exception, apenas fallback silencioso
                     self.mode = "keyboard"
+                    print("[HandDetector] Nenhuma câmera pôde ser aberta. Usando modo teclado (Espaço para pular).")
             except Exception as e:
                 self.mode = "keyboard"
+                print(f"[HandDetector] Erro ao inicializar MediaPipe/Câmera ({e}). Usando modo teclado.")
     
     def get_state(self):
         """Processa o frame da câmera para detectar o gesto de mão aberta."""
